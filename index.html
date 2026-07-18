@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>BT Live Platform - Fixed Version</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        }
+
+        body, html {
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            color: #fff;
+            overflow: hidden;
+        }
+
+        #main-app {
+            width: 100%;
+            height: 100%;
+            max-width: 480px;
+            margin: 0 auto;
+            position: relative;
+            background: #000;
+            border-left: 1px solid #333;
+            border-right: 1px solid #333;
+        }
+
+        /* เลเยอร์แสดงผลวิดีโอกล้อง (อยู่หลังสุด) */
+        .camera-layer {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            z-index: 1;
+            background: #000;
+        }
+
+        video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: block;
+        }
+
+        .camera-layer.camera-off video {
+            display: none;
+        }
+
+        /* สำหรับดักจับการเคาะหน้าจอเพื่อส่งหัวใจ */
+        .click-capture-area {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+        }
+
+        /* ชั้นอินเตอร์เฟสพื้นฐาน */
+        .ui-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 3;
+            display: none;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 15px;
+            pointer-events: none; 
+        }
+
+        .ui-overlay * {
+            pointer-events: auto;
+        }
+
+        .ui-overlay.active {
+            display: flex;
+        }
+
+        /* เอฟเฟกต์หัวใจเด้งลอยขึ้นตอนเคาะจอ */
+        .floating-heart {
+            position: absolute;
+            font-size: 2.5rem;
+            color: #ff2c55;
+            pointer-events: none;
+            z-index: 99;
+            animation: flyUp 0.8s ease-out forwards;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        }
+
+        @keyframes flyUp {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 1; }
+            50% { transform: translate(-50%, -150%) scale(1.2); opacity: 0.9; }
+            100% { transform: translate(-50%, -250%) scale(1); opacity: 0; }
+        }
+
+        /* ========================================= */
+        /* [หน้าจอที่ 1] ส่วนพรีไลฟ์ (Pre-Live UI Style) */
+        /* ========================================= */
+        #prelive-ui {
+            background: linear-gradient(to bottom, rgba(0,0,0,0.5) 0%, rgba(0,0,0,0) 30%, rgba(0,0,0,0) 50%, rgba(0,0,0,0.7) 100%);
+        }
+
+        .pre-top-bar { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+        .reward-badge { background: rgba(0, 0, 0, 0.5); padding: 6px 12px; border-radius: 20px; font-size: 0.8rem; display: flex; align-items: center; gap: 5px; }
+        .top-right-icons { display: flex; gap: 12px; }
+        .icon-circle { background: rgba(0, 0, 0, 0.5); width: 35px; height: 35px; border-radius: 50%; display: flex; justify-content: center; align-items: center; font-size: 0.9rem; cursor: pointer; }
+
+        .tools-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 15px 10px; width: 100%; margin-top: 30px; text-align: center; }
+        .tool-item { display: flex; flex-direction: column; align-items: center; gap: 5px; cursor: pointer; position: relative; }
+        .tool-icon { font-size: 1.4rem; text-shadow: 0 2px 4px rgba(0,0,0,0.6); }
+        .tool-label { font-size: 0.7rem; color: #eee; text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+        .notification-dot::after { content: ''; position: absolute; top: 2px; right: 22px; width: 6px; height: 6px; background: #fe2c55; border-radius: 50%; }
+
+        .pre-bottom-setup { display: flex; flex-direction: column; gap: 12px; width: 100%; margin-bottom: 10px; }
+        .invite-bar { background: rgba(0, 0, 0, 0.4); padding: 8px 12px; border-radius: 12px; display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; }
+        
+        .info-card { background: rgba(0, 0, 0, 0.4); padding: 15px; border-radius: 16px; display: flex; flex-direction: column; gap: 10px; }
+        .info-top { display: flex; justify-content: space-between; align-items: center; }
+        .title-avatar { width: 30px; height: 30px; border-radius: 50%; background: #555; }
+        .live-title-input { background: transparent; border: none; outline: none; color: #fff; font-size: 0.95rem; font-weight: bold; width: 100%; }
+        .goal-btn { font-size: 0.8rem; color: #eee; background: rgba(255,255,255,0.1); padding: 4px 10px; border-radius: 12px; }
+
+        .go-live-btn { background: #fe2c55; color: #fff; border: none; padding: 14px; border-radius: 25px; font-size: 1.05rem; font-weight: bold; cursor: pointer; text-align: center; width: 100%; box-shadow: 0 4px 10px rgba(254, 44, 85, 0.3); margin-top: 10px; }
+
+        .device-modes { display: flex; justify-content: center; gap: 20px; font-size: 0.8rem; color: #ccc; margin-top: 5px; }
+        .mode-selector { width: 100%; height: 50px; background: #000; display: flex; justify-content: center; align-items: center; gap: 40px; font-size: 0.95rem; font-weight: bold; color: #777; border-top: 1px solid #111; margin: -15px -15px -15px -15px; padding: 0 15px; }
+        .mode-item.active { color: #fff; }
+
+        /* ========================================= */
+        /* [หน้าจอที่ 2] ส่วนขณะไลฟ์ (Live Stream UI Style) */
+        /* ========================================= */
+        #live-ui {
+            background: linear-gradient(to bottom, rgba(0,0,0,0.3) 0%, rgba(0,0,0,0) 20%, rgba(0,0,0,0) 60%, rgba(0,0,0,0.5) 100%);
+        }
+
+        .live-top-header { display: flex; justify-content: space-between; align-items: center; width: 100%; }
+        .host-info { display: flex; align-items: center; background: rgba(0, 0, 0, 0.4); padding: 4px 12px 4px 4px; border-radius: 20px; }
+        .host-avatar-live { width: 32px; height: 32px; border-radius: 50%; background: #888; margin-right: 8px; border: 1px solid #fff; }
+        .live-title-display { font-size: 0.85rem; font-weight: bold; }
+        .host-likes { font-size: 0.7rem; color: #ccc; }
+        .follow-btn { background: #fe2c55; color: #fff; border: none; padding: 4px 12px; border-radius: 15px; font-size: 0.8rem; font-weight: bold; cursor: pointer; margin-left: 10px; }
+
+        .live-viewer-side { display: flex; align-items: center; gap: 8px; }
+        .viewer-count { background: rgba(0, 0, 0, 0.4); padding: 4px 10px; border-radius: 15px; font-size: 0.8rem; }
+        .close-live-btn { font-size: 1.5rem; cursor: pointer; }
+
+        .daily-rank-tag { align-self: flex-start; background: rgba(0, 0, 0, 0.4); padding: 4px 10px; border-radius: 12px; font-size: 0.75rem; margin-top: 8px; display: inline-block; }
+
+        /* ปุ่มฟังก์ชันเพิ่มเติมบนหน้าไลฟ์ (รวมปุ่มตั้งค่า) */
+        .live-tools-side {
+            position: absolute;
+            right: 15px;
+            top: 120px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            z-index: 10;
+        }
+
+        .live-bottom-area { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+        .comments-container { max-height: 180px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 20px; }
+        .comments-container::-webkit-scrollbar { display: none; }
+        
+        .system-msg { color: #ffdd67; font-size: 0.85rem; line-height: 1.3; }
+        .comment-item { background: rgba(0, 0, 0, 0.25); padding: 6px 10px; border-radius: 12px; font-size: 0.85rem; max-width: 85%; line-height: 1.3; }
+        .user-name-live { color: #25f4ee; font-weight: bold; margin-right: 5px; }
+
+        .live-action-bar { display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 10px; margin-top: 5px; }
+        .chat-input-box { flex: 1; background: rgba(255, 255, 255, 0.2); border-radius: 20px; padding: 8px 15px; font-size: 0.9rem; color: #fff; border: none; outline: none; }
+        
+        .live-icon-btns { display: flex; gap: 12px; align-items: center; }
+        .action-icon { font-size: 1.4rem; cursor: pointer; text-shadow: 0 1px 3px rgba(0,0,0,0.5); }
+        .gift-btn-live { background: linear-gradient(45deg, #fe2c55, #25f4ee); padding: 6px; border-radius: 50%; display: flex; justify-content: center; align-items: center; width: 35px; height: 35px; }
+
+    </style>
+</head>
+<body>
+
+    <div id="main-app">
+        <!-- เลเยอร์กล้อง (หลังสุด) -->
+        <div class="camera-layer" id="video-canvas">
+            <video id="web-camera" autoplay playsinline muted></video>
+        </div>
+
+        <!-- พื้นที่สำหรับตรวจจับการแตะหน้าจอเพื่อส่งหัวใจกดไลก์ -->
+        <div class="click-capture-area" id="capture-zone"></div>
+
+        <!-- ========================================= -->
+        <!-- [เลเยอร์ UI ที่ 1] ตั้งค่าก่อนไลฟ์ (Pre-Live UI) -->
+        <!-- ========================================= -->
+        <div id="prelive-ui" class="ui-overlay active">
+            <div>
+                <div class="pre-top-bar">
+                    <span class="action-icon">✕</span>
+                    <div class="reward-badge">💰 ของขวัญสัดส่วนรางวัล...</div>
+                    <div class="top-right-icons">
+                        <div class="icon-circle">🎖️8</div>
+                        <div class="icon-circle">🏠</div>
+                    </div>
+                </div>
+
+                <div class="tools-grid">
+                    <div class="tool-item"><span class="tool-icon">🔄</span><span class="tool-label">พลิก</span></div>
+                    <div class="tool-item"><span class="tool-icon">🪄</span><span class="tool-label">แต่งสวย</span></div>
+                    <div class="tool-item"><span class="tool-icon">🎭</span><span class="tool-label">เอฟเฟกต์</span></div>
+                    <!-- ปุ่มตั้งค่าหน้ารวม สามารถคลิกสลับเปิด/ปิดกล้องได้จากตรงนี้ด้วย -->
+                    <div class="tool-item notification-dot" onclick="toggleCameraHander()"><span class="tool-icon">⚙️</span><span class="tool-label">เปิด/ปิดกล้อง</span></div>
+                    <div class="tool-item"><span class="tool-icon">👥</span><span class="tool-label">แขกรับเชิญ</span></div>
+                </div>
+            </div>
+
+            <div class="pre-bottom-setup">
+                <div class="info-card">
+                    <div class="info-top">
+                        <div class="title-input-area">
+                            <div class="title-avatar"></div>
+                            <input type="text" class="live-title-input" id="setup-title" value="ทักทายกันคับ">
+                        </div>
+                        <span class="goal-btn">🎯 เป้าหมาย LIVE</span>
+                    </div>
+                </div>
+
+                <button class="go-live-btn" id="go-live-now-btn">เริ่ม LIVE</button>
+
+                <div class="device-modes">
+                    <span>🎙️ สนทนาด้วยเสียง</span>
+                    <span style="color:#fff; font-weight:bold;">📷 กล้องของอุปกรณ์</span>
+                    <span>🛡️ LIVE Manager</span>
+                </div>
+                <div class="mode-selector">
+                    <div class="mode-item">โพสต์</div>
+                    <div class="mode-item active">LIVE</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ========================================= -->
+        <!-- [เลเยอร์ UI ที่ 2] หน้าจอขณะไลฟ์จริง (Live UI) -->
+        <!-- ========================================= -->
+        <div id="live-ui" class="ui-overlay">
+            <div>
+                <div class="live-top-header">
+                    <div class="host-info">
+                        <div class="host-avatar-live"></div>
+                        <div class="host-details">
+                            <span class="live-title-display" id="display-live-title">ทักทายกันคับ</span>
+                            <span class="host-likes" id="likes-counter">❤️ 338</span>
+                        </div>
+                        <button class="follow-btn">+ ติดตาม</button>
+                    </div>
+                    <div class="live-viewer-side">
+                        <span class="viewer-count">👁️ 13</span>
+                        <span class="close-live-btn" id="end-live-btn">✕</span>
+                    </div>
+                </div>
+                <div class="daily-rank-tag">🔥 การจัดอันดับรายวัน</div>
+            </div>
+
+            <!-- เมนูไอคอนการตั้งค่าด่วนขณะกำลังไลฟ์ -->
+            <div class="live-tools-side">
+                <div class="icon-circle" onclick="toggleCameraHander()" title="เปิด/ปิดกล้อง">⚙️</div>
+                <div class="icon-circle">🔄</div>
+                <div class="icon-circle">🪄</div>
+            </div>
+
+            <div class="live-bottom-area">
+                <div class="comments-container" id="live-comments">
+                    <div class="system-msg">📢 ระบบ: สามารถเติมเงินและส่งของขวัญได้ อย่าลืมปฏิบัติตามหลักเกณฑ์สำหรับชุมชนของเรา</div>
+                    <div class="comment-item"><span class="user-name-live">user2593905993618</span> พี่ก็เคยรัก</div>
+                    <div class="comment-item"><span class="user-name-live">ต้อง คนเดิม</span> ติดตามแล้วจีบเลยนะครับ 😂😂😂</div>
+                </div>
+
+                <div class="live-action-bar">
+                    <input type="text" class="chat-input-box" id="chat-input" placeholder="พิมพ์..." onkeypress="handleSendComment(event)">
+                    <div class="live-icon-btns">
+                        <span class="action-icon">😊</span>
+                        <span class="action-icon">🌹</span>
+                        <div class="gift-btn-live"><span class="action-icon" style="font-size:1.1rem;">🎁</span></div>
+                        <span class="action-icon">↪️</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+    </div>
+
+    <script>
+        const video = document.getElementById('web-camera');
+        const videoCanvas = document.getElementById('video-canvas');
+        const captureZone = document.getElementById('capture-zone');
+        const preliveUI = document.getElementById('prelive-ui');
+        const liveUI = document.getElementById('live-ui');
+        
+        const setupTitleInput = document.getElementById('setup-title');
+        const displayTitleLive = document.getElementById('display-live-title');
+        const likesCounter = document.getElementById('likes-counter');
+        const chatInput = document.getElementById('chat-input');
+        const liveCommentsBox = document.getElementById('live-comments');
+        
+        const goLiveBtn = document.getElementById('go-live-now-btn');
+        const endLiveBtn = document.getElementById('end-live-btn');
+
+        let isLiveActive = false; 
+        let isCameraOn = true;    
+        let localStream = null;
+        let totalLikes = 338;     // ยอดไลก์เริ่มต้น
+
+        // ฟังก์ชันเรียกเปิดใช้งานกล้อง
+        function startCamera() {
+            navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false })
+                .then(stream => {
+                    localStream = stream;
+                    video.srcObject = stream;
+                    videoCanvas.classList.remove('camera-off');
+                    isCameraOn = true;
+                })
+                .catch(err => {
+                    console.error("ไม่สามารถเปิดกล้องได้: ", err);
+                });
+        }
+
+        // ฟังก์ชันปิดกล้อง
+        function stopCamera() {
+            if (localStream) {
+                localStream.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+            }
+            videoCanvas.classList.add('camera-off');
+            isCameraOn = false;
+        }
+
+        // เปิดกล้องตั้งแต่เริ่มต้นเข้าเว็บ
+        startCamera();
+
+        // ปุ่มฟังก์ชันตั้งค่า (⚙️) สำหรับเรียก เปิด-ปิด กล้อง
+        function toggleCameraHander() {
+            if (isCameraOn) {
+                stopCamera();
+                alert("⚙️ ระบบ: สั่งปิดกล้องผ่านเมนูตั้งค่าแล้ว");
+            } else {
+                startCamera();
+                alert("⚙️ ระบบ: สั่งเปิดกล้องผ่านเมนูตั้งค่าแล้ว");
+            }
+        }
+
+        // เมื่อกดปุ่ม เริ่ม LIVE
+        goLiveBtn.addEventListener('click', () => {
+            displayTitleLive.innerText = setupTitleInput.value;
+            preliveUI.classList.remove('active');
+            liveUI.classList.add('active');
+            isLiveActive = true; 
+            if(!isCameraOn) startCamera(); 
+        });
+
+        // เมื่อกดปิดหน้าไลฟ์
+        endLiveBtn.addEventListener('click', () => {
+            liveUI.classList.remove('active');
+            preliveUI.classList.add('active');
+            isLiveActive = false;
+            if(!isCameraOn) startCamera(); 
+        });
+
+        // ส่งข้อความคอมเมนต์
+        function handleSendComment(event) {
+            if (event.key === 'Enter' && chatInput.value.trim() !== "") {
+                const newComment = document.createElement('div');
+                newComment.className = 'comment-item';
+                newComment.innerHTML = `<span class="user-name-live">คุณ</span> ${chatInput.value}`;
+                liveCommentsBox.appendChild(newComment);
+                chatInput.value = "";
+                liveCommentsBox.scrollTop = liveCommentsBox.scrollHeight;
+            }
+        }
+
+        // ===================================================
+        // [ระบบใหม่] เคาะหน้าจอตรงไหนก็ได้ = กดหัวใจไลก์ให้คนจัด
+        // ===================================================
+        captureZone.addEventListener('click', (e) => {
+            if (!isLiveActive) return; // ทำงานเฉพาะตอนกำลังไลฟ์เท่านั้น
+
+            // 1. เพิ่มยอดนับหัวใจไลก์ด้านบน
+            totalLikes++;
+            likesCounter.innerHTML = `❤️ ${totalLikes}`;
+
+            // 2. สร้างเอฟเฟกต์หัวใจสีแดงเด้งตรงจุดที่นิ้วสัมผัส/เคาะจอ
+            const heart = document.createElement('div');
+            heart.className = 'floating-heart';
+            heart.innerHTML = '❤️';
+            
+            // หาพิกัดตำแหน่งที่เคาะเทียบกับกรอบแอปมือถือ
+            const rect = captureZone.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const y = e.clientY - rect.top;
+            
+            heart.style.left = `${x}px`;
+            heart.style.top = `${y}px`;
+            
+            captureZone.appendChild(heart);
+
+            // เคลียร์หัวใจทิ้งหลังจากแสดงเอฟเฟกต์เสร็จ
+            setTimeout(() => {
+                heart.remove();
+            }, 800);
+        });
+    </script>
+</body>
+</html>
